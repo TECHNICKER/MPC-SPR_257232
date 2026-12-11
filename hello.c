@@ -108,7 +108,7 @@ static void pitch_est(void)
 {
     int k, best = K_MIN;
     float lag;
-    double l, c, r, curve;
+    double l, c, r, curve, delta, peak;
 
     preprocess();
     /*vypocet energie*/
@@ -144,19 +144,21 @@ static void pitch_est(void)
         curve = (l-c) + (r-c);
         if (curve < 0)
         {
-            lag += (float)((l-r) / (2.0*curve));
+            delta = (l-r) / (2.0*curve);
+            lag = (float)(best+delta);
+            peak = c + ((r-l) * delta) / 4.0;
         }
     }
 
     output[LAG_SMPLS] = lag;
     output[PERIOD_MS] = 1000.0f * (lag/FS);
     output[FREQ_HZ] = FS / lag;
-    output[CORR_NORM] = (float)(R[best]/R[0]);
+    output[CORR_NORM] = (float)(peak/R[0]);
 
-    printf("Zpoždìní:                       %.3f vzorkù\n"
-           "Perioda:                        %.3f ms\n"
-           "Kmitoèet                        %.3f Hz\n"
-           "Normalizovaná hodnota korelace  %.3f\n",
+    printf("Zpoždìní:                           %.3f vzorkù\n"
+           "Perioda:                            %.3f ms\n"
+           "Kmitoèet                            %.3f Hz\n"
+           "Normalizovaná hodnota autokorelace  %.3f\n",
            output[LAG_SMPLS],
            output[PERIOD_MS],
            output[FREQ_HZ],
@@ -187,7 +189,7 @@ void main(void)
 	DSK6416_LED_init();
 
     ver = DSK6416_getVersion();
-    printf("Spuštìno v kitu verze %d.\n", ver);
+    printf("Spuštìno v kitu verze %d.\n\n", ver);
 
     pitch_est();
 
