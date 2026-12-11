@@ -10,7 +10,6 @@
 /*     David Logr, 257232. Projekt - detekce zakladni periody hlasu        */
 /*                                                                         */
 /***************************************************************************/
-#include <std.h>
 #include <limits.h>
 #include <math.h>
 #include <stdio.h>
@@ -18,11 +17,14 @@
 #include <c6x.h>
 #include <dsk6416.h>
 #include <dsk6416_led.h>
-/*#include <c6x.h> pokud nepujdou intrincics*/
-#include "hellocfg.h"
+
 #include "inputdata.h"
 
-#define N NUM_ELEMENTS
+#define N 768
+#if NUM_ELEMENTS < N
+#error Vstupní data musí obsahovat alespoò 768 vzorkù.
+#endif
+#define OFFSET ((NUM_ELEMENTS - N) / 2)
 #define input data
 
 #define FS 8000.0f
@@ -35,15 +37,6 @@ static double R[K_MAX + 1];
 
 enum {LAG_SMPLS, PERIOD_MS, FREQ_HZ, CORR_NORM};
 volatile float output[4];
-
-/*kontrola min. potrebneho poctu vzorku a ochrana pred pretecenim*/
-#if N <= K_MAX
-#error Input must contain more than K_MAX samples
-#elif N > (LONG_MAX / 32768L)
-#error Input is too long for the mean accumulator
-#elif N > 8388608L
-#error Input is too long for exact double correlation sums
-#endif
 
 /*kontrola formatu dat*/
 extern signed short data[NUM_ELEMENTS];
@@ -58,7 +51,7 @@ static void preprocess(void)
 
     for(n = 0; n < N; ++n)
     {
-        sum += input[n];
+        sum += input[n + OFFSET];
     }
     /*vypcoet DC slozky*/
     mean = (int)(sum/N);
@@ -69,8 +62,8 @@ static void preprocess(void)
         weight = 0.54 - 0.46 * cos(step * n);
         q15 = (int)(weight * 32768.0 + 0.5);
         /*odstraneni DC slozky, skalovani hodnot*/
-        at_n = (input[n] - mean) / 2;
-        at_mirr = (input[mirror] - mean) / 2;
+        at_n = (input[n + OFFSET] - mean) / 2;
+        at_mirr = (input[mirror + OFFSET] - mean) / 2;
 
         if (q15 > 32767)
         {
@@ -82,9 +75,9 @@ static void preprocess(void)
     }
 }
 
-static double autocorr(int k)
+static long autocorr(int k)
 {
-    double sum = 0.0;
+    long sum = 0.0;
     int count = N - k;
     int n, a12, b12;
     /*autokorelace, vypocet dvou produktu najednou*/
@@ -95,7 +88,7 @@ static double autocorr(int k)
 
         sum += _dotp2(a12, b12);
     }
-    /*zpracovani posledniho vzorku v pripade licheho poctu*/
+    /*zpracovani posledniho vzorku v pripade licheho k*/
     if (n < count)
     {
         sum += preprocessed[n] * preprocessed[n+k];
@@ -115,7 +108,7 @@ static void pitch_est(void)
     R[0] = autocorr(0);
     if (R[0] == 0)
     {
-        printf("Soubor neobsahuje signál vhodný k analýze.\n");
+        printf("Støedový výsek (96 ms) neobsahuje signál vhodný k analýze.\n");
         return;
     }
     /*hledani zpozdeni s max. kor.*/
@@ -135,6 +128,7 @@ static void pitch_est(void)
     }
     /*parabolicka interpolace*/
     lag = (float)best;
+    peak = R[best];
     if ((best > K_MIN) && (best < K_MAX))
     {
         l = R[best-1];

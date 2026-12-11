@@ -1,7 +1,10 @@
 import numpy as np
 from scipy.io import wavfile
 
+N = 768
 FS, data = wavfile.read("inputdata.wav")
+OFFSET = (len(data) - N) // 2
+data = data[OFFSET:OFFSET + N]
 
 data = ((data - np.mean(data)) * np.hamming(len(data)))
 R0 = np.dot(data, data)
