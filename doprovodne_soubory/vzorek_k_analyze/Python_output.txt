@@ -1,0 +1,3 @@
+lag: 75.226 samples
+period: 9.403 ms
+frequency: 106.347 Hz
