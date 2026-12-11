@@ -12,7 +12,6 @@
 /***************************************************************************/
 #include <std.h>
 #include <limits.h>
-#include <log.h>
 #include <math.h>
 #include <stdio.h>
 #include <csl.h>
@@ -24,20 +23,20 @@
 #include "inputdata.h"
 
 #define N NUM_ELEMENTS
+#define input data
 
 #define FS 8000.0f
 #define K_MIN 20
 #define K_MAX 160
-#define PI 3.14159265358979323846f
+#define PI 3.14159265358979323846
 
-static const short input[N];
-input = data;
 static short preprocessed[N];
-static long long R[K_MAX + 1];
+static double R[K_MAX + 1];
 
 enum {LAG_SMPLS, PERIOD_MS, FREQ_HZ, CORR_NORM};
 volatile float output[4];
 
+/*kontrola min. potrebneho poctu vzorku a ochrana pred pretecenim*/
 #if N <= K_MAX
 #error Input must contain more than K_MAX samples
 #elif N > (LONG_MAX / 32768L)
@@ -46,44 +45,49 @@ volatile float output[4];
 #error Input is too long for exact double correlation sums
 #endif
 
+/*kontrola formatu dat*/
+extern signed short data[NUM_ELEMENTS];
+typedef char wavtocode_sample_must_be_16_bits[sizeof(data[0]) * CHAR_BIT == 16 ? 1 : -1];
 
 static void preprocess(void)
 {
-    long long sum = 0;
-    int mean, n, mirror, q15, first, last;
-    float weight;
-    const float step = 2.0f * PI / (float)(N-1);
+    long sum = 0;
+    int mean, n, mirror, q15, at_n, at_mirr;
+    double weight;
+    const double step = 2.0 * PI / (N-1);
 
     for(n = 0; n < N; ++n)
     {
         sum += input[n];
     }
+    /*vypcoet DC slozky*/
     mean = (int)(sum/N);
 
     for (n = 0; n < (N+1) / 2; ++n)
     {
         mirror = N - 1 - n;
-        weight = 0.54f - 0.46f * cosf(step * (float)n);
-        q15 = (int)(weight * 32768.0f + 0.5f);
-        first = (input[n] - mean) / 2;
-        last = (input[mirror] - mean) / 2;
+        weight = 0.54 - 0.46 * cos(step * n);
+        q15 = (int)(weight * 32768.0 + 0.5);
+        /*odstraneni DC slozky, skalovani hodnot*/
+        at_n = (input[n] - mean) / 2;
+        at_mirr = (input[mirror] - mean) / 2;
 
         if (q15 > 32767)
         {
             q15 = 32767;
         }
-
-        preprocessed[n] = (short)(first * q15 / 32768);
-        preprocessed[mirror] = (short)(last * q15 / 32768);
+        /*aplikace okna*/
+        preprocessed[n] = (short)(at_n * q15 / 32768);
+        preprocessed[mirror] = (short)(at_mirr * q15 / 32768);
     }
 }
 
-static long long autocorr(int k)
+static double autocorr(int k)
 {
-    long long sum = 0;
+    double sum = 0.0;
     int count = N - k;
     int n, a12, b12;
-
+    /*autokorelace, vypocet dvou produktu najednou*/
     for (n = 0; (n+1) < count; n += 2)
     {
         a12 = _pack2(preprocessed[n], preprocessed[n+1]);
@@ -91,7 +95,7 @@ static long long autocorr(int k)
 
         sum += _dotp2(a12, b12);
     }
-
+    /*zpracovani posledniho vzorku v pripade licheho poctu*/
     if (n < count)
     {
         sum += preprocessed[n] * preprocessed[n+k];
@@ -104,20 +108,17 @@ static void pitch_est(void)
 {
     int k, best = K_MIN;
     float lag;
-    long long l, c, r, curve;
-
-    for (k = 0; k < 4; ++k)
-    {
-        output[k] = 0.0f;
-    }
+    double l, c, r, curve;
 
     preprocess();
+    /*vypocet energie*/
     R[0] = autocorr(0);
     if (R[0] == 0)
     {
+        printf("Soubor neobsahuje signál vhodný k analýze.\n");
         return;
     }
-
+    /*hledani zpozdeni s max. kor.*/
     for (k = K_MIN; k <= K_MAX; ++k)
     {
         R[k] = autocorr(k);
@@ -129,9 +130,10 @@ static void pitch_est(void)
     }
     if (R[best] <= 0)
     {
+        printf("Korelace je negativní nebo nulová. Základní perioda nenalezena.\n");
         return;
     }
-
+    /*parabolicka interpolace*/
     lag = (float)best;
     if ((best > K_MIN) && (best < K_MAX))
     {
@@ -142,14 +144,23 @@ static void pitch_est(void)
         curve = (l-c) + (r-c);
         if (curve < 0)
         {
-            lag += (float)(l-r) / (2.0f * (float)curve);
+            lag += (float)((l-r) / (2.0*curve));
         }
     }
 
     output[LAG_SMPLS] = lag;
     output[PERIOD_MS] = 1000.0f * (lag/FS);
     output[FREQ_HZ] = FS / lag;
-    output[CORR_NORM] = (float)R[best] / (float)R[0];
+    output[CORR_NORM] = (float)(R[best]/R[0]);
+
+    printf("Zpoždìní:                       %.3f vzorkù\n"
+           "Perioda:                        %.3f ms\n"
+           "Kmitoèet                        %.3f Hz\n"
+           "Normalizovaná hodnota korelace  %.3f\n",
+           output[LAG_SMPLS],
+           output[PERIOD_MS],
+           output[FREQ_HZ],
+           output[CORR_NORM]);
 }
 
 
@@ -167,11 +178,9 @@ void idlLive(void)
 /*
  *  ======== main ========
  */
-Void main()
+void main(void)
 {
     int ver;
-
-    LOG_printf(&trace, "beep boop");
 
 	CSL_init();
 	DSK6416_init();

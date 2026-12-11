@@ -1,7 +1,0 @@
-jak by to fungovalo kdybych tam dal jine audio ve stejnem formatu (8 kHz) vygenerovane stejnym zpusobem. je v kodu neco co specificky odpovida pouzitemu audio vzorku a rozbilo by se?
-
-potrebuju opravdu clearovat output kdyz se analyza bude vzdy spoustet jen jednou?
-
-potrebuju resit jestli je tam ticho?
-
-potrebuju "This check rejects a frame whose best candidate correlation is zero or negative" ?
