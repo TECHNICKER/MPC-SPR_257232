@@ -92,6 +92,11 @@ bios.HWI.instance("HWI_INT11").useDispatcher = 1;
 bios.HWI.instance("HWI_INT12").useDispatcher = 1;
 bios.HST.HOSTLINKTYPE = "NONE";
 bios.RTDX.ENABLERTDX = 0;
+bios.TSK.instance("TSK_process").order = 3;
+bios.TSK.instance("TSK_loopback").destroy();
+bios.TSK.instance("TSK_process").order = 2;
+bios.TSK.instance("TSK_mute").destroy();
+bios.TSK.instance("TSK_process").destroy();
 // !GRAPHICAL_CONFIG_TOOL_SCRIPT_INSERT_POINT!
 
 if (config.hasReportedError == false) {
