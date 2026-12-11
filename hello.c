@@ -21,57 +21,9 @@
 #include <math.h>
 #include <stdio.h>
 
-#ifdef SIMULATOR
-
-/* Simulace DIP pøepínaèù a LED diod na kitu */
-
-#define DSK6416_DIP_get(k)      (dip[k] > 0)
-#define DSK6416_LED_on(k)       (led[k] = 1)
-#define DSK6416_LED_off(k)      (led[k] = 0)
-#define DSK6416_LED_toggle(k)   (led[k] = led[k] ? 0 : 1)
-
-void DSK6416_init(void)     {}
-Int16 DSK6416_getVersion()  {return 1;}
-void DSK6416_DIP_init(void) {}
-void DSK6416_LED_init(void) {}
-
-char led[4] = {0};
-char dip[4] = {0};
-
-Uint32 amp = 16384;
-
-Int16 cosine[] = {
-    +16384, +16305, +16069, +15679, +15137,
-    +14449, +13623, +12665, +11585, +10394,
-     +9102,  +7723,  +6270,  +4756,  +3196,
-     +1606,     +0,  -1606,  -3196,  -4756,
-     -6270,  -7723,  -9102, -10394, -11585,
-    -12665, -13623, -14449, -15137, -15679,
-    -16069, -16305, -16384, -16305, -16069,
-    -15679, -15137, -14449, -13623, -12665,
-    -11585, -10394,  -9102,  -7723,  -6270,
-     -4756,  -3196,  -1606,     +0,  +1606,
-     +3196,  +4756,  +6270,  +7723,  +9102,
-    +10394, +11585, +12665, +13623, +14449,
-    +15137, +15679, +16069, +16305,
-};
-
-Int16 cos_table( unsigned int step)
-{
-  static int ind = 0;
-
-  ind = (ind + step) & (sizeof(cosine) / sizeof( *cosine) - 1);
-
-  return( _sshl( _smpy( amp, cosine[ind]), 2) >> 16);
-}
-
-#else
-
 #include <dsk6416.h>
 #include <dsk6416_led.h>
 #include <dsk6416_dip.h>
-
-#endif
 
 #include "hellocfg.h"
 
@@ -93,16 +45,9 @@ void tskProcess( void)
 	{
 		AIC23_Read( &sample);
 
-#ifdef SIMULATOR
-		left = cos_table(1);
-		right = left;
-
-		IRQ_set(IRQ_EVT_RINT2);
-		IRQ_set(IRQ_EVT_XINT2);
-#else
 		left = _ext( sample, 0, 16);
 		right = _ext( sample, 16, 16);
-#endif
+
 		delay[write] = right;
 		write = (write + 1) & (LENGTH - 1);
 
@@ -112,25 +57,6 @@ void tskProcess( void)
 			for( k = 0; k < 50000; k++)
 				;
 
-
-#define EXAM    0
-
-#if (1 == EXAM)
-		//TODO 21 Rozdíl mezi souètem a souètem se saturací
-        // pro správnou saturaci musí být vzorky zarovnány vlevo
-#elif (2 == EXAM)
-        //TODO 31 Rozdíl mezi násobením celých a zlomkových èísel
-        // u násobení zlomkových èísel musí následovat bitový posun vlevo o 1 bit
-        // nejlépe se saturací pro zabránìní pøeteèení pøi násobení -1*-1 = -1
-#elif (3 == EXAM)
-        //TODO 33 Výpoèet kvadrátu
-#elif (4 == EXAM)
-        //TODO 41 Rozdíl mezi posunem vlevo a _sshl
-#elif (5 == EXAM)
-        //TODO 42 Vliv nesymetrického rozsahu na inverzní hodnotu
-#else
-        right = delay[read];
-#endif
         read = (read + 1) & (LENGTH - 1);
 
         sample = _extu( right, 16, 16);
@@ -162,11 +88,6 @@ void tskCheck( Arg par)
 			break;
 		}
 
-#ifdef SIMULATOR
-       IRQ_set( IRQ_EVT_RINT2);
-       IRQ_set( IRQ_EVT_XINT2);
-#endif
-
 		while( last[par] == !DSK6416_DIP_get(par))
 			TSK_sleep(1000);
 	}
@@ -197,19 +118,7 @@ Void main()
 	DSK6416_LED_init();
 
     ver = DSK6416_getVersion();
-    if( 1 == ver){
-        printf( "Spuštìno v simulátoru.\n");
-#ifndef SIMULATOR
-        printf( "V simulátoru není audio kodek a proto verze pro kit nebude fungovat.\n");
-        exit(-1);
-#endif
-    } else {
-        printf( "Spuštìno v kitu verze %d.\n", ver);
-#ifdef SIMULATOR
-        printf( "Verzi pro simulátor nelze spouštìt na kitu.\n");
-        exit( -1);
-#endif
-    }
+    printf( "Spuštìno v kitu verze %d.\n", ver);
 
 	if( AIC23_OpenCodec( &CodecCfg) < 0)
 		exit(-1);
