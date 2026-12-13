@@ -23,9 +23,8 @@ if Rk[max_k - 20] > 0:
             delta = (l - r) / (2 * curve)
             lag += delta
             peak = c + ((r - l) * delta) / 4
-    corr_norm = peak / R0
 
 print(f"""Zpoždění:                           {lag:.3f} vzorků
 Perioda:                            {1000 * lag / FS:.3f} ms
 Kmitočet:                           {FS / lag if lag else 0:.3f} Hz
-Normalizovaná hodnota autokorelace: {corr_norm:.3f}""")
+Normalizovaná hodnota autokorelace: {peak / R0:.3f}""")

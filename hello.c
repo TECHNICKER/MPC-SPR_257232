@@ -39,12 +39,12 @@ enum {LAG_SMPLS, PERIOD_MS, FREQ_HZ, CORR_NORM};
 volatile float output[4];
 
 /*kontrola formatu dat*/
-extern signed short data[NUM_ELEMENTS];
-typedef char wavtocode_sample_must_be_16_bits[sizeof(data[0]) * CHAR_BIT == 16 ? 1 : -1];
+extern signed short input[NUM_ELEMENTS];
+typedef char wavtocode_sample_must_be_16_bits[sizeof(input[0]) * CHAR_BIT == 16 ? 1 : -1];
 
 static void preprocess(void)
 {
-    long sum = 0;
+    int sum = 0;
     int mean, n, mirror, q15, at_n, at_mirr;
     double weight;
     const double step = 2.0 * PI / (N-1);
@@ -53,23 +53,24 @@ static void preprocess(void)
     {
         sum += input[n + OFFSET];
     }
-    /*vypcoet DC slozky*/
-    mean = (int)(sum/N);
+    /*vypocet DC slozky*/
+    mean = sum/N;
 
     for (n = 0; n < (N+1) / 2; ++n)
     {
         mirror = N - 1 - n;
-        weight = 0.54 - 0.46 * cos(step * n);
-        q15 = (int)(weight * 32768.0 + 0.5);
-        /*odstraneni DC slozky, skalovani hodnot*/
+        
+        /*odstraneni DC slozky*/
         at_n = (input[n + OFFSET] - mean) / 2;
         at_mirr = (input[mirror + OFFSET] - mean) / 2;
 
+        /*oknovani*/
+        weight = 0.54 - 0.46 * cos(step * n);
+        q15 = (int)(weight * 32768.0 + 0.5);
         if (q15 > 32767)
         {
             q15 = 32767;
         }
-        /*aplikace okna*/
         preprocessed[n] = (short)(at_n * q15 / 32768);
         preprocessed[mirror] = (short)(at_mirr * q15 / 32768);
     }
