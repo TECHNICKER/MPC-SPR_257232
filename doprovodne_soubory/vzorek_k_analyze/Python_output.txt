@@ -1,3 +1,4 @@
-lag: 75.226 samples
-period: 9.403 ms
-frequency: 106.347 Hz
+Zpoždění:                           75.665 vzorků
+Perioda:                            9.458 ms
+Kmitočet:                           105.730 Hz
+Normalizovaná hodnota autokorelace: 0.943
